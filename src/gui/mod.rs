@@ -1,7 +1,7 @@
 mod audio_player;
 
-use std::error::Error;
 use eframe::egui;
+use std::error::Error;
 
 use crate::player::{PlayerType, build_player};
 use audio_player::AudioPlayerApp;
@@ -16,9 +16,8 @@ pub fn run() -> eframe::Result<(), Box<dyn Error>> {
     eframe::run_native(
         "audio-player-rs",
         options,
-        Box::new(|_| Ok(Box::new(AudioPlayerApp::new(player))))
+        Box::new(|_| Ok(Box::new(AudioPlayerApp::new(player)))),
     )?;
 
     Ok(())
 }
-

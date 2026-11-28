@@ -1,15 +1,17 @@
-use std::{path::{Path, PathBuf}, sync::mpsc::{self, Receiver, TryRecvError}};
+use std::{
+    path::{Path, PathBuf},
+    sync::mpsc::{self, Receiver, TryRecvError},
+};
 
 use eframe::egui;
 
-use crate::player::{MusicPlayer};
+use crate::player::MusicPlayer;
 
 pub struct AudioPlayerApp {
     selected_path: Option<String>,
     selected_filename: Option<String>,
     player: Box<dyn MusicPlayer>,
     rfd_receiver: Option<Receiver<Option<PathBuf>>>,
-
 }
 
 impl AudioPlayerApp {
@@ -18,7 +20,7 @@ impl AudioPlayerApp {
             player,
             selected_path: None,
             selected_filename: None,
-            rfd_receiver: None
+            rfd_receiver: None,
         }
     }
 
@@ -43,9 +45,9 @@ impl AudioPlayerApp {
             Ok(picked_file_path) => {
                 if let Some(path) = picked_file_path {
                     self.selected_path = Some(path.display().to_string());
-                    self.selected_filename = path
-                        .file_name()
-                        .map(|file_name_os_string| file_name_os_string.to_string_lossy().into_owned());
+                    self.selected_filename = path.file_name().map(|file_name_os_string| {
+                        file_name_os_string.to_string_lossy().into_owned()
+                    });
                 }
                 self.rfd_receiver = None;
             }
@@ -78,7 +80,9 @@ impl eframe::App for AudioPlayerApp {
                 });
 
                 ui.horizontal(|ui| {
-                    if ui.button("Play").clicked() && let Some(selected_path) = &self.selected_path {
+                    if ui.button("Play").clicked()
+                        && let Some(selected_path) = &self.selected_path
+                    {
                         self.player.play(Path::new(selected_path)).unwrap();
                     }
                 });

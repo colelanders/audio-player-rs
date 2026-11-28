@@ -1,5 +1,5 @@
-mod player;
 mod gui;
+mod player;
 
 use std::error::Error;
 
