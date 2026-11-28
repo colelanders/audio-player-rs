@@ -6,6 +6,7 @@ use crate::player::{MusicPlayer};
 
 pub struct AudioPlayerApp {
     selected_path: Option<String>,
+    selected_filename: Option<String>,
     player: Box<dyn MusicPlayer>,
     rfd_receiver: Option<Receiver<Option<PathBuf>>>,
 
@@ -16,6 +17,7 @@ impl AudioPlayerApp {
         Self {
             player,
             selected_path: None,
+            selected_filename: None,
             rfd_receiver: None
         }
     }
@@ -41,6 +43,9 @@ impl AudioPlayerApp {
             Ok(picked_file_path) => {
                 if let Some(path) = picked_file_path {
                     self.selected_path = Some(path.display().to_string());
+                    self.selected_filename = path
+                        .file_name()
+                        .map(|file_name_os_string| file_name_os_string.to_string_lossy().into_owned());
                 }
                 self.rfd_receiver = None;
             }
@@ -64,10 +69,10 @@ impl eframe::App for AudioPlayerApp {
                         self.open_file_dialog(ui.ctx().clone());
                     }
 
-                    if let Some(selected_path) = &self.selected_path {
+                    if let Some(selected_filename) = &self.selected_filename {
                         ui.horizontal(|ui| {
-                            ui.label("Picked file:");
-                            ui.monospace(selected_path);
+                            ui.label("File:");
+                            ui.monospace(selected_filename);
                         });
                     }
                 });
