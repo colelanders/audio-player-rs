@@ -1,5 +1,6 @@
 use rodio::{Decoder, MixerDeviceSink, Player, Source};
 use std::{
+    collections::VecDeque,
     error::Error,
     ffi::OsStr,
     fs::{self, File},
@@ -15,17 +16,30 @@ const SUPPORTED_TYPES: &[&str] = &["mp3", "flac", "m4a", "ogg", "wav"];
 pub struct RodioPlayer {
     _device: MixerDeviceSink,
     player: Player,
+    queue: VecDeque<Box<Path>>,
+    playing: Option<Box<Path>>,
     total_duration: Option<Duration>,
 }
 
 impl MusicPlayer for RodioPlayer {
-    fn play(&mut self, path: Option<&Path>) -> Result<(), Box<dyn Error>> {
-        match path {
-            None => {
-                self.player.play();
-            }
-            Some(path) => {
-                let Some(path_extension) = path.extension().and_then(OsStr::to_str) else {
+    fn update(&mut self) -> Result<(), Box<dyn Error>> {
+        if self.player.empty() {
+            self.queue.pop_front();
+        }
+        Ok(())
+    }
+
+    fn queue(&mut self, path: &Path) -> Result<(), Box<dyn Error>> {
+        self.queue.push_back(Box::from(path));
+        Ok(())
+    }
+
+    fn play(&mut self) -> Result<(), Box<dyn Error>> {
+        if self.queue.front() != self.playing.as_ref() {
+            self.playing = self.queue.front().cloned();
+            if let Some(song_to_be_played) = self.playing.clone() {
+                let Some(path_extension) = song_to_be_played.extension().and_then(OsStr::to_str)
+                else {
                     return Err("File has no extension, or path is a directory".into());
                 };
 
@@ -34,15 +48,28 @@ impl MusicPlayer for RodioPlayer {
                 }
 
                 match path_extension.to_lowercase().as_str() {
-                    "mp3" => self.play_mp3(path).expect("mp3 started playing"),
-                    "flac" => self.play_flac(path).expect("flac started playing"),
-                    "m4a" => self.play_m4a(path).expect("m4a started playing"),
-                    "ogg" => self.play_ogg(path).expect("ogg started playing"),
-                    "wav" => self.play_wav(path).expect("wav started playing"),
+                    "mp3" => self
+                        .play_mp3(song_to_be_played.as_ref())
+                        .expect("mp3 started playing"),
+                    "flac" => self
+                        .play_flac(song_to_be_played.as_ref())
+                        .expect("flac started playing"),
+                    "m4a" => self
+                        .play_m4a(song_to_be_played.as_ref())
+                        .expect("m4a started playing"),
+                    "ogg" => self
+                        .play_ogg(song_to_be_played.as_ref())
+                        .expect("ogg started playing"),
+                    "wav" => self
+                        .play_wav(song_to_be_played.as_ref())
+                        .expect("wav started playing"),
                     _ => return Err("Unsupported format".into()),
                 }
             }
+        } else if self.is_file_loaded() && self.player.is_paused() {
+            self.player.play();
         }
+
         Ok(())
     }
 
@@ -77,6 +104,8 @@ impl RodioPlayer {
         Ok(Self {
             _device: device,
             player,
+            queue: VecDeque::new(),
+            playing: None,
             total_duration: None,
         })
     }

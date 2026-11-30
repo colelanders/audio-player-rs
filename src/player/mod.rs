@@ -6,7 +6,9 @@ use std::path::Path;
 pub use rodio_player::RodioPlayer;
 
 pub trait MusicPlayer {
-    fn play(&mut self, path: Option<&Path>) -> Result<(), Box<dyn Error>>;
+    fn update(&mut self) -> Result<(), Box<dyn Error>>;
+    fn queue(&mut self, path: &Path) -> Result<(), Box<dyn Error>>;
+    fn play(&mut self) -> Result<(), Box<dyn Error>>;
     fn pause(&mut self) -> Result<(), Box<dyn Error>>;
     fn progress(&mut self) -> Result<f32, Box<dyn Error>>;
     fn is_paused(&mut self) -> bool;

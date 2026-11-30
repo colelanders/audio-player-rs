@@ -1,4 +1,5 @@
 mod audio_player;
+mod buttons;
 
 use eframe::egui;
 use std::error::Error;

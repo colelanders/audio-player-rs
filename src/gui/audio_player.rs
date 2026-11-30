@@ -5,12 +5,17 @@ use std::{
 };
 
 use eframe::egui;
+use lofty::{file::TaggedFileExt, probe::Probe, tag::Accessor};
 
-use crate::player::MusicPlayer;
+use crate::{
+    gui::buttons::{PauseButton, PlayButton},
+    player::MusicPlayer,
+};
 
 pub struct AudioPlayerApp {
-    current_path: Option<String>,
-    selected_path: Option<String>,
+    current_filepath: Option<String>,
+    selected_path: Option<Box<Path>>,
+    selected_filepath: Option<String>,
     selected_filename: Option<String>,
     player: Box<dyn MusicPlayer>,
     rfd_receiver: Option<Receiver<Option<PathBuf>>>,
@@ -20,8 +25,10 @@ impl AudioPlayerApp {
     pub fn new(player: Box<dyn MusicPlayer>) -> Self {
         Self {
             player,
-            current_path: None,
+            current_filepath: None, // should be able to remove current/selected/etc gui doesn't
+            // need to know that. Let player and widgets/components that handle player manage that
             selected_path: None,
+            selected_filepath: None,
             selected_filename: None,
             rfd_receiver: None,
         }
@@ -47,10 +54,12 @@ impl AudioPlayerApp {
         match result_receiver.try_recv() {
             Ok(picked_file_path) => {
                 if let Some(path) = picked_file_path {
-                    self.selected_path = Some(path.display().to_string());
+                    self.selected_filepath = Some(path.display().to_string());
                     self.selected_filename = path.file_name().map(|file_name_os_string| {
                         file_name_os_string.to_string_lossy().into_owned()
                     });
+                    self.player.queue(&path).unwrap();
+                    self.selected_path = Some(path.into_boxed_path());
                 }
                 self.rfd_receiver = None;
             }
@@ -62,21 +71,10 @@ impl AudioPlayerApp {
     }
 }
 
-fn play_label(ui: &egui::Ui) -> &'static str {
-    let font_id = egui::TextStyle::Button.resolve(ui.style());
-    let has = ui.ctx().fonts_mut(|f| f.has_glyph(&font_id, '\u{25B6}'));
-    if has { "\u{25B6}\u{FE0E}" } else { "Play" }
-}
-
-fn pause_label(ui: &egui::Ui) -> &'static str {
-    let font_id = egui::TextStyle::Button.resolve(ui.style());
-    let has = ui.ctx().fonts_mut(|f| f.has_glyph(&font_id, '\u{23F8}'));
-    if has { "\u{23F8}\u{FE0E}" } else { "Pause" }
-}
-
 impl eframe::App for AudioPlayerApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.collect_file_dialog_result();
+        self.player.update().expect("player updated");
         egui::CentralPanel::default().show(ui, |ui| {
             ui.vertical(|ui| {
                 // File picker
@@ -86,31 +84,31 @@ impl eframe::App for AudioPlayerApp {
                     if ui.add_enabled(!is_rfd_open, open_file_button).clicked() {
                         self.open_file_dialog(ui.ctx().clone());
                     }
-
-                    if let Some(selected_filename) = &self.selected_filename {
+                });
+                if let Some(path) = self.selected_path.as_ref() {
+                    let tagged_file = Probe::open(path)
+                        .expect("ERROR: Bad path provided!")
+                        .read()
+                        .expect("ERROR: Failed to read file!");
+                    let tag = match tagged_file.primary_tag() {
+                        Some(primary_tag) => primary_tag,
+                        None => tagged_file.first_tag().expect("No tags found!"),
+                    };
+                    if let Some(title) = tag.title() {
                         ui.horizontal(|ui| {
-                            ui.label("File:");
-                            ui.monospace(selected_filename);
+                            ui.monospace(title.to_string());
                         });
                     }
-                });
-                // Play buton
-                if let Some(selected_path) = &self.selected_path {
-                    ui.horizontal(|ui| {
-                        if ui.button(play_label(ui)).clicked() {
-                            if self.current_path != self.selected_path {
-                                self.player.play(Some(Path::new(selected_path))).unwrap();
-                            } else if self.player.is_file_loaded() && self.player.is_paused() {
-                                self.player.play(None).unwrap();
-                            }
-                            self.current_path = self.selected_path.clone();
-                        }
-                        if ui.button(pause_label(ui)).clicked() {
-                            self.player.pause().unwrap();
-                        }
-                    });
                 }
-
+                // Action buttons
+                ui.horizontal(|ui| {
+                    ui.add(PlayButton {
+                        player: Some(self.player.as_mut()),
+                    });
+                    ui.add(PauseButton {
+                        player: Some(self.player.as_mut()),
+                    });
+                });
                 // Progress bar
                 ui.horizontal(|ui| {
                     let progress = self.player.progress().unwrap();
